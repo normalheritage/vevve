@@ -1,0 +1,269 @@
+import funkin.play.stage.Stage;
+import funkin.play.PlayState;
+import funkin.Conductor;
+
+class MayhemRooftop extends Stage
+{
+    var last:Float = -9000;
+    var lastHit:Float = -9000;
+    var lastBeat:Int = -100;
+    var lastShot:String = "";
+    var warned:Float = -3000;
+    var crowns:Array<Int> = [];
+    var lastDiff:String = "";
+    var fatalAge:Float = -1;
+    var fatalShot:String = "";
+
+    public function new()
+    {
+        super("mayhem-rooftop");
+    }
+
+    override public function onSongRetry(event)
+    {
+        super.onSongRetry(event);
+        last = -9000;
+        fatalAge = -1;
+        fatalShot = "";
+        lastHit = -9000;
+        lastBeat = -100;
+        lastShot = "";
+        warned = -3000;
+        var game = PlayState.instance;
+        if (game != null && game.camHUD != null) game.camHUD.alpha = 1;
+    }
+
+    function crossed(t, marker)
+    {
+        return last < marker && t >= marker && t - marker < 520;
+    }
+
+    function sat(x)
+    {
+        return Math.min(1, Math.max(0,x));
+    }
+
+    override public function onNoteHit(event)
+    {
+        super.onNoteHit(event);
+        var game = PlayState.instance;
+        var sprite = event.note;
+        if (game == null || sprite == null || sprite.noteData == null) return;
+        var n = sprite.noteData;
+        // NoteKind runs before Stage on a hit. A lethal crown gets its own
+        // short sequence before control returns to the engine's retry flow.
+        if (n.kind == "mayhem-crown" && game.health <= 0 && !game.isPracticeMode && !game.isBotPlayMode && fatalAge < 0)
+        {
+            var soundSystem = FlxG.sound;
+            var music = soundSystem.music;
+            if (music != null) music.pause();
+            fatalAge = 0;
+            fatalShot = "";
+            game.disableKeys = true;
+            game.isInCutscene = true;
+            return;
+        }
+        if (n.data < 4 || n.time < __AT_drop__ || n.time >= __AT_last__) return;
+        var beast = getNamedProp("beast");
+        if (beast == null) return;
+        if (n.time - warned > 515)
+        {
+            var names = ["singLEFT","singDOWN","singUP","singRIGHT"];
+            beast.playAnimation(names[n.data % 4],true);
+            lastHit = n.time;
+        }
+        if (game.isBotPlayMode) return;
+        var drain = 0.016;
+        if (game.currentDifficulty == "normal") drain = 0.031;
+        if (game.currentDifficulty == "hard") drain = 0.044;
+        if (game.health > 0.08) game.health = Math.max(0.08,game.health - drain * (0.85 + 0.65 * sat((n.time-156300)/75400)));
+    }
+
+    override public function onUpdate(event)
+    {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        if (game == null || game.currentStage == null || game.camHUD == null || game.cameraFollowPoint == null) return;
+        var dad = getDad();
+        var bf = getBoyfriend();
+        var gf = getGirlfriend();
+        var beast = getNamedProp("beast");
+        var panel = getNamedProp("insert");
+        var dark = getNamedProp("blackout");
+        var sky = getNamedProp("inferno");
+        if (dad == null || beast == null || panel == null || dark == null || sky == null) return;
+        var conductor = Conductor.instance;
+        var t = conductor.songPosition;
+        var gold = getNamedProp("fallingGold");
+        if (fatalAge >= 0)
+        {
+            var oldAge = fatalAge;
+            fatalAge += event.elapsed * 1000;
+            if (fatalAge >= 2270)
+            {
+                fatalAge = -1;
+                game.disableKeys = false;
+                game.isInCutscene = false;
+                game.health = 0;
+                game.camHUD.alpha = 1;
+                panel.alpha = 0;
+                dark.alpha = 0;
+                if (gold != null) gold.alpha = 0;
+                return;
+            }
+            game.camHUD.alpha = 0;
+            if (oldAge == 0)
+            {
+                beast.playAnimation("stare",true);
+                if (gf != null) gf.playAnimation("scared",true,true);
+                if (bf != null) bf.playAnimation("scared",true,true);
+                if (gold != null) gold.playAnimation("cracked",true);
+            }
+            if (oldAge < 280 && fatalAge >= 280) beast.playAnimation("rear",true);
+            if (oldAge < 1210 && fatalAge >= 1210) beast.playAnimation("slam",true);
+            var action = "";
+            if (fatalAge >= 567 && fatalAge < 1210) action = "fists";
+            if (fatalAge >= 1210 && fatalAge < 1720) action = "impact";
+            if (action != "" && action != fatalShot) panel.playAnimation(action,true);
+            fatalShot = action;
+            panel.alpha = action == "" ? 0 : 1;
+            dark.alpha = fatalAge >= 1720 ? 1 : 0;
+            if (gold != null)
+            {
+                gold.x = fatalAge < 567 ? 874 : 499;
+                gold.y = fatalAge < 567 ? 106 : 219;
+                gold.alpha = fatalAge < 567 ? 1 : sat((fatalAge-1790)/375);
+            }
+            return;
+        }
+        if (gold != null)
+        {
+            gold.alpha = 0;
+            if (t >= __AT_fall__ && t < __AT_crown__)
+            {
+                if (last < __AT_fall__) gold.playAnimation("tumble",true);
+                var progress = sat((t-__AT_fall__)/(__AT_crown__-__AT_fall__));
+                gold.alpha = 1;
+                gold.x = 499 + 91*progress;
+                gold.y = -258 + 128*progress + 446*progress*progress;
+            }
+        }
+        if (t < last - 180)
+        {
+            last = t - 18;
+            lastHit = -9000;
+            warned = -3000;
+            lastBeat = -100;
+            lastShot = "";
+        }
+        if (game.currentDifficulty != lastDiff)
+        {
+            lastDiff = game.currentDifficulty;
+            crowns = __CROWNS_easy__;
+            if (lastDiff == "normal") crowns = __CROWNS_normal__;
+            if (lastDiff == "hard") crowns = __CROWNS_hard__;
+        }
+
+        var shot = "";
+        if (t >= __AT_mic__ && t < __AT_firstPose__) shot = "mic";
+        if (t >= __AT_face__ && t < __AT_stage__) shot = "frontman";
+        if (t >= __AT_close__ && t < __AT_dark__) shot = "crown";
+        if (t >= __AT_stare__ && t < __AT_grip__) shot = "eyes";
+        if (t >= __AT_grip__ && t < __AT_rise__) shot = "claw";
+        if (t >= __AT_lift__ && t < __AT_slam__) shot = "fists";
+        if (t >= __AT_slam__ && t < __AT_silence__) shot = "impact";
+        if (t >= __AT_crown__) shot = "aftermath";
+        if (lastShot != shot)
+        {
+            if (shot != "") panel.playAnimation(shot,true);
+            lastShot = shot;
+        }
+        panel.alpha = shot == "" ? 0 : 1;
+        var black = 0.0;
+        if (t >= __AT_dark__ && t < __AT_stare__) black = 1.0;
+        if (t >= __AT_stare__ && t < __AT_grip__) black = 0.88 * (1 - sat((t-__AT_stare__)/880));
+        if (t >= __AT_silence__ && t < __AT_crown__) black = 1.0;
+        dark.alpha = black;
+        game.camHUD.alpha = 1.0;
+        if (t >= 0 && t < 3800) game.camHUD.alpha = sat((t-__AT_stage__)/310);
+        if (t >= 149770 && t < __AT_drop__) game.camHUD.alpha = 1-sat((t-149770)/215);
+        if (t >= __AT_drop__ && t < 156570) game.camHUD.alpha = sat((t-__AT_drop__)/270);
+        if (t >= __AT_last__) game.camHUD.alpha = 1-sat((t-__AT_last__)/200);
+
+        var portrait = t >= __AT_rise__ ? "mayhem-giant" : "mayhem";
+        var hudIcon = game.iconP2;
+        if (hudIcon != null && hudIcon.characterId != portrait)
+        {
+            game.iconP2.configure({id:portrait,scale:1.0,isPixel:false,flipX:false,shouldBop:true,offsets:[0,0]});
+        }
+        sky.alpha = t >= __AT_grip__ ? 1 : 0;
+        dad.alpha = t < __AT_dark__ ? 1 : 0;
+        beast.alpha = t >= __AT_rise__ ? 1 : 0;
+        var debris = getNamedProp("breach");
+        if (debris != null) debris.alpha = beast.alpha;
+        beast.y = 6 + 475 * Math.pow(1-sat((t-__AT_rise__)/705),2);
+        var focus = 0.0;
+        if (shot == "" && t > 3550 && t < __AT_turn__) focus = 17*Math.sin(t*0.000694);
+        if (t > __AT_drop__ && t < __AT_last__) focus = -15 + 14*Math.sin(t*0.00139);
+        game.cameraFollowPoint.x = 640 + focus;
+        game.cameraFollowPoint.y = 360;
+        game.currentCameraZoom = game.stageZoom;
+        if (shot != "") game.currentCameraZoom = game.stageZoom * (1.07 + 0.04*Math.sin(t*0.00277));
+        if (t >= __AT_turn__ && t < __AT_close__)
+        {
+            game.cameraFollowPoint.x = 640 - 211 * sat((t-__AT_turn__)/700);
+            game.currentCameraZoom = game.stageZoom * (1+0.47*sat((t-__AT_turn__)/700));
+        }
+
+        if (crossed(t,1790)) dad.playAnimation("flourish",true,true);
+        if (crossed(t,3490) && bf != null) bf.playAnimation("hey",true,true);
+        if (crossed(t,16310) || crossed(t,68400) || crossed(t,104700)) dad.playAnimation("laugh",true,true);
+        if (crossed(t,33000) || crossed(t,87800) || crossed(t,128100)) dad.playAnimation("adjust",true,true);
+        if (crossed(t,49150) || crossed(t,122800)) dad.playAnimation("flourish",true,true);
+        if (crossed(t,__AT_turn__))
+        {
+            dad.playAnimation("transform",true,true);
+            if (gf != null) gf.playAnimation("scared",true,true);
+        }
+        if (crossed(t,__AT_rise__))
+        {
+            beast.playAnimation("emerge",true);
+            if (gf != null) gf.playAnimation("scared",true,true);
+            if (bf != null) bf.playAnimation("scared",true,true);
+        }
+        if (crossed(t,__AT_drop__)) beast.playAnimation("singUP",true);
+        if (t >= 156680 && t < __AT_last__)
+        {
+            for (at in crowns)
+            {
+                if (crossed(t,at - 1150))
+                {
+                    warned = t;
+                    beast.playAnimation("warning",true);
+                    if (gf != null) gf.playAnimation("scared",true,true);
+                }
+            }
+            var beat = Math.floor((t-120)*106/60000);
+            if (beat != lastBeat && t - lastHit > 365 && t - warned > 520)
+            {
+                beast.playAnimation("idle",true);
+                lastBeat = beat;
+            }
+        }
+        if (crossed(t,__AT_last__))
+        {
+            beast.playAnimation("raise",true);
+            if (gf != null) gf.playAnimation("scared",true,true);
+            if (bf != null) bf.playAnimation("hey",true,true);
+        }
+        if (crossed(t,__AT_slam__)) beast.playAnimation("slam",true);
+        last = t;
+    }
+
+    override public function onSongEnd(event)
+    {
+        var game = PlayState.instance;
+        if (game != null && game.camHUD != null) game.camHUD.alpha = 1;
+        super.onSongEnd(event);
+    }
+}

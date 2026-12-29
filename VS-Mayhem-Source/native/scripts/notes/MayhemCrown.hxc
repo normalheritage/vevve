@@ -1,0 +1,30 @@
+import funkin.play.notes.notekind.NoteKind;
+import funkin.play.PlayState;
+
+class MayhemCrown extends NoteKind
+{
+    public function new()
+    {
+        super("mayhem-crown","Mayhem crown (avoid)","mayhem-crown");
+        scoreable = false;
+        noanim = true;
+    }
+
+    override public function onNoteMiss(event)
+    {
+        event.note.handledMiss = true;
+        event.note.visible = false;
+        event.cancel();
+    }
+
+    override public function onNoteHit(event)
+    {
+        var game = PlayState.instance;
+        if (game == null || game.isBotPlayMode) return;
+        event.doesNotesplash = false;
+        var amount = 0.42;
+        if (game.currentDifficulty == "normal") amount = 0.85;
+        if (game.currentDifficulty == "hard") amount = 2.0;
+        game.health = Math.max(0,game.health - amount);
+    }
+}
